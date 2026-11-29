@@ -1,6 +1,8 @@
-# Virtual_Mouse
+# Remote-Desktop-Controller
 
-Virtual Mouse using http (https://github.com/yacine204/http_c)
+A lightweight remote mouse controller written in C, using HTTP for communication.
+
+Built on top of my HTTP implementation: http_c.
 
 ## Build
 
