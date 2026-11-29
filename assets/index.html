@@ -4,20 +4,26 @@
 <meta charset="UTF-8">
 <title>Mouse</title>
 <style>
-  html, 
+  html,
   body { margin: 0; height: 100%; overflow: hidden; background: #111; cursor: crosshair; }
+  canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
 </style>
 </head>
 <body>
+<canvas id="screen"></canvas>
 <script>
+const canvas = document.getElementById('screen');
+const ctx = canvas.getContext('2d');
+
 let lastX = null, lastY = null;
 let dx = 0, dy = 0;
 let left = 0, right = 0;
+let busy = false, again = false, frames = 0;
 
 document.onmousemove = e => {
   if (lastX !== null) {
-    dx += (e.clientX - lastX) * 1;
-    dy += (e.clientY - lastY) * 1;
+    dx += e.clientX - lastX;
+    dy += e.clientY - lastY;
   }
   lastX = e.clientX;
   lastY = e.clientY;
@@ -37,20 +43,49 @@ document.onmouseup = e => {
 
 document.oncontextmenu = e => e.preventDefault();
 
-function send() {
+async function send() {
+  if (busy) { again = true; return; }   
+  busy = true;
+
   const sx = Math.round(dx);
   const sy = Math.round(dy);
   dx -= sx;
   dy -= sy;
-  fetch('/', {
-    method: 'POST',
-    body: `x:${sx},y:${sy},left_btn:${left},right_button:${right}`,
-  }).catch(() => {});
+
+  try {
+    const r = await fetch('/', {
+      method: 'POST',
+      body: `x:${sx},y:${sy},left_btn:${left},right_button:${right}`,
+    });
+    const w = Number(r.headers.get('X-Width'));
+    const h = Number(r.headers.get('X-Height'));
+    const px = new Uint8ClampedArray(await r.arrayBuffer());
+
+    console.log(`frame ${++frames}: ${w}x${h}, ${px.length} bytes, ` +
+                `expected ${w * h * 4}, first pixel [${px.slice(0, 4)}]`);
+
+    if (w && h && px.length === w * h * 4) {
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      ctx.putImageData(new ImageData(px, w, h), 0, 0);
+    }
+  } catch (err) {
+    console.error('frame failed:', err);
+  } finally {
+    busy = false;
+    if (again) { again = false; send(); }
+  }
 }
 
-setInterval(() => {
-  if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) send();
-}, 16);
+async function loop() {
+  for (;;) {
+    await send();                               
+    await new Promise(ok => setTimeout(ok, 30)); 
+  }
+}
+loop(); 
 </script>
 </body>
 </html>
